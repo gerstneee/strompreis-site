@@ -1492,11 +1492,11 @@ TEMPLATES = {
 <meta name="theme-color" content="#ffffff">
 <meta name="color-scheme" content="light">
 {% if google_verification and canon == "index.html" %}<meta name="google-site-verification" content="{{ google_verification }}">{% endif %}
-<link rel="canonical" href="{{ site_url }}/{{ canon }}">
+<link rel="canonical" href="{{ site_url }}/{{ '' if canon == 'index.html' else canon }}">
 <meta property="og:type" content="website">
 <meta property="og:title" content="{{ title }}">
 <meta property="og:description" content="{{ description }}">
-<meta property="og:url" content="{{ site_url }}/{{ canon }}">
+<meta property="og:url" content="{{ site_url }}/{{ '' if canon == 'index.html' else canon }}">
 <meta property="og:site_name" content="{{ site_name }}">
 <meta property="og:locale" content="de_DE">
 {% set og_img = og.get("heute") if canon == "index.html" else og.get("allgemein") %}{% if og_img %}<meta property="og:image" content="{{ og_img }}">
@@ -1902,7 +1902,7 @@ TEMPLATES = {
 
     "stats.html": """{% extends "base.html" %}
 {% block body %}
-<h1 style="margin-top:1.6rem">Wann ist Strom meistens günstig?</h1>
+<h1 style="margin-top:1.6rem">Zu welcher Tageszeit ist Strom am günstigsten?</h1>
 <p>Ausgewertet sind die letzten {{ stats.n_days }} Tage.{% if stats.n_days < 14 %} Das sind noch wenige, die Werte sind deshalb nur ein erster Eindruck.{% endif %} Einzelne Monate finden Sie in den <a href="{{ root }}monat/index.html">Monatsrückblicken</a>, eine Übersicht zum Ausdrucken im <a href="{{ root }}wochenplan.html">Kühlschrank-Plan</a>.</p>
 {% if stats.profile_best3 %}
 <h2>Die beste Uhrzeit</h2>
@@ -2724,8 +2724,8 @@ def render_site(analysed: list[dict], stats: dict, built: datetime) -> int:
          description="Zum Ausdrucken: An welchem Wochentag und zu welcher Uhrzeit Strom in den letzten Wochen "
                      "meistens günstig war, mit den genauen Zeiten für heute und morgen.")
     emit("statistik.html", "stats.html", calendar=calendar_html(list(reversed(days))[:STATS_DAYS]),
-         nav="statistik", canon="statistik.html", title="Strom-Statistik: Beste Uhrzeit und bester Wochentag",
-         description="Wann ist Strom meistens günstig? Strom-Kalender, beste Uhrzeit und Wochentags-Statistik.")
+         nav="statistik", canon="statistik.html", title="Zu welcher Tageszeit ist Strom am günstigsten?",
+         description="Die günstigste Uhrzeit und der günstigste Wochentag für Strom, ausgewertet aus den Börsenpreisen der letzten 30 Tage und einfach erklärt.")
     groups = []
     for a in reversed(days):
         key = a["date"].strftime("%Y-%m")
