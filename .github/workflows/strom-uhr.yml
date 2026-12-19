@@ -4,12 +4,9 @@ name: Strom-Uhr aktualisieren
 
 on:
   schedule:
-    # Zeiten in UTC. Die Strombörse veröffentlicht die Preise für morgen gegen 13-14 Uhr deutscher Zeit.
-    - cron: "45 12 * * *"   # 13:45 Winterzeit / 14:45 Sommerzeit
-    - cron: "45 13 * * *"   # 14:45 Winterzeit / 15:45 Sommerzeit
-    - cron: "30 15 * * *"   # Nachzügler, falls die Börse spät dran ist
-    - cron: "20 22 * * *"   # 00:20 Sommerzeit (Tageswechsel)
-    - cron: "20 23 * * *"   # 00:20 Winterzeit (Tageswechsel)
+    # Stündlich, weil GitHub geplante Läufe oft viele Stunden verspätet startet (gemessen Nov/Dez 2026).
+    # So sind die Preise für morgen trotzdem bald nach der Veröffentlichung (13-14 Uhr) online.
+    - cron: "17 * * * *"
   workflow_dispatch:        # Knopf "Run workflow" zum manuellen Start
   push:                     # sofort neu bauen, wenn du Skript, Rechtstexte oder diesen Ablauf änderst
     branches: [main]
@@ -30,7 +27,7 @@ jobs:
     timeout-minutes: 25
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.versuch3.outputs.page_url || steps.versuch2.outputs.page_url || steps.versuch1.outputs.page_url }}
     steps:
       - name: Repository holen
         uses: actions/checkout@v6
@@ -66,6 +63,27 @@ jobs:
         with:
           path: docs
 
+      # GitHub findet das gerade hochgeladene Paket manchmal nicht sofort: warten und erneut versuchen
       - name: Seite veröffentlichen
-        id: deployment
+        id: versuch1
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+
+      - name: Warten (1 Minute)
+        if: steps.versuch1.outcome == 'failure'
+        run: sleep 60
+
+      - name: Seite veröffentlichen (2. Versuch)
+        id: versuch2
+        if: steps.versuch1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+
+      - name: Warten (3 Minuten)
+        if: steps.versuch2.outcome == 'failure'
+        run: sleep 180
+
+      - name: Seite veröffentlichen (3. Versuch)
+        id: versuch3
+        if: steps.versuch2.outcome == 'failure'
         uses: actions/deploy-pages@v5
