@@ -59,6 +59,7 @@ SITE_URL = "https://gerstneee.github.io/strompreis-site"   # ohne Slash am Ende
 SITE_NAME = "Strom-Uhr"
 TZ = ZoneInfo("Europe/Berlin")
 API_URL = "https://api.energy-charts.info/price"
+SMARD_URL = "https://www.smard.de/app/chart_data/4169/DE-LU/"   # Ersatzquelle: dieselben Preise direkt von der Bundesnetzagentur
 USER_AGENT = f"{SITE_NAME}/2.0 (+{SITE_URL})"
 
 HISTORY_DAYS = 366        # Preisgeschichte: so viele Tage zurück werden (einmalig, monatsweise) nachgeladen
@@ -76,7 +77,7 @@ DEFAULT_AUFSCHLAG = 18.0  # Beispielwert in ct/kWh netto (Netzentgelte + Steuern
 GOOGLE_VERIFICATION = "e74LdhtR4SdoWSasLFoLf9Pg_rNLYavhTESsGJS5aH0"
 
 FOOTER_SOURCE = ("Datenquelle: Bundesnetzagentur | SMARD.de (CC BY 4.0), "
-                 "bereitgestellt über Energy-Charts (Fraunhofer ISE).")
+                 "abgerufen über Energy-Charts (Fraunhofer ISE) oder direkt bei SMARD.de.")
 
 # Affiliate-Links: erst eintragen, wenn du beim Partnerprogramm angenommen bist.
 # Leere Strings = die Box wird nicht angezeigt.
@@ -261,6 +262,7 @@ def release_lock() -> None:
 # ----------------------------------------------------------------------------
 # 3. FETCH
 # ----------------------------------------------------------------------------
+API_DOWN = False  # Energy-Charts in diesem Lauf ausgefallen: gleich die Ersatzquelle nehmen
 HARD_FAILS = 0   # Anzahl endgültig gescheiterter Abrufe in diesem Lauf (API down?)
 
 
@@ -271,11 +273,11 @@ def to_local(ts: int) -> datetime:
 def api_get(start: date, end: date, label: str) -> dict | None:
     """Fragt die Energy-Charts-API für [start, end) ab. Gibt das JSON zurück,
     {} wenn es (noch) keine Daten gibt (404), oder None bei endgültigem Fehler."""
-    global HARD_FAILS
+    global HARD_FAILS, API_DOWN
     params = {"bzn": "DE-LU", "start": start.isoformat(), "end": end.isoformat()}
-    for attempt in range(1, 6):
+    for attempt in range(1, 1 if API_DOWN else 4):
         try:
-            r = requests.get(API_URL, params=params, timeout=60, headers={"User-Agent": USER_AGENT})
+            r = requests.get(API_URL, params=params, timeout=30, headers={"User-Agent": USER_AGENT})
             if r.status_code == 404:      # (noch) nicht veröffentlicht: kein Fehler, kein Retry
                 log.info("%s noch nicht veröffentlicht (404)", label)
                 return {}
@@ -290,11 +292,34 @@ def api_get(start: date, end: date, label: str) -> dict | None:
             return r.json()
         except (requests.RequestException, ValueError) as exc:
             wait = 2 ** attempt
-            log.warning("Abruf %s fehlgeschlagen (Versuch %d/5): %s – warte %ds", label, attempt, exc, wait)
+            log.warning("Abruf %s fehlgeschlagen (Versuch %d/3): %s – warte %ds", label, attempt, exc, wait)
             time.sleep(wait)
+    API_DOWN = True
+    try:
+        js = smard_get(start, end)
+        log.info("Abruf %s über die Ersatzquelle SMARD", label)
+        return js
+    except (requests.RequestException, ValueError, KeyError) as exc:
+        log.warning("Ersatzquelle SMARD fehlgeschlagen: %s", exc)
     log.error("Abruf %s endgültig fehlgeschlagen", label)
     HARD_FAILS += 1
     return None
+
+
+def smard_get(start: date, end: date) -> dict:
+    """Dieselben Preise für [start, end) direkt von SMARD, im Format der Energy-Charts-API.
+    SMARD liefert eine Datei je Woche. {} wenn es (noch) keine Preise gibt."""
+    def load(name: str) -> dict:
+        r = requests.get(SMARD_URL + name, timeout=30, headers={"User-Agent": USER_AGENT})
+        r.raise_for_status()
+        return r.json()
+
+    t0, t1 = (datetime(d.year, d.month, d.day, tzinfo=TZ).timestamp() * 1000 for d in (start, end))
+    weeks = load("index_quarterhour.json")["timestamps"]
+    pts = [(t // 1000, p)
+           for w, following in zip(weeks, weeks[1:] + [float("inf")]) if w < t1 and following > t0
+           for t, p in load(f"4169_DE-LU_quarterhour_{w}.json")["series"] if p is not None and t0 <= t < t1]
+    return {"unix_seconds": [t for t, _ in pts], "price": [p for _, p in pts]} if pts else {}
 
 
 def split_days(js: dict) -> dict[date, list[list[float]]]:

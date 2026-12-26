@@ -50,4 +50,24 @@ assert analysed[35]["niveau"]["word"] == "etwa so teuer wie"
 assert analysed[45]["niveau"]["word"] == "teurer als"
 assert analysed[0]["niveau"]["ref"] == 30.0          # erster Tag ohne Vorgeschichte: Schnitt der letzten Tage
 
+# Fällt Energy-Charts aus, kommen die Preise wochenübergreifend von SMARD (ohne Internet nachgestellt)
+def antwort(url: str, **_):
+    if url == m.API_URL:
+        raise m.requests.ConnectionError("ausgefallen")
+    r = m.requests.Response()
+    r.status_code = 200
+    daten = {"timestamps": wochen} if "index" in url else {"series": reihen[int(url.split("_")[-1][:-5])]}
+    r._content = m.json.dumps(daten).encode()
+    return r
+
+
+ms = [int(datetime(2026, 12, t, tzinfo=m.TZ).timestamp() * 1000) for t in (14, 21)]
+wochen, reihen = ms, {w: [[w + i * 900_000, 50.0 if i < 6 * 96 else None] for i in range(7 * 96)] for w in ms}
+echt, m.requests.get, m.time.sleep = m.requests.get, antwort, lambda _: None
+tage = m.split_days(m.api_get(date(2026, 12, 19), date(2026, 12, 23), "Test"))
+assert {d.day: len(p) for d, p in tage.items()} == {19: 96, 21: 96, 22: 96}      # 20.12. fehlt in der Quelle
+assert m.api_get(date(2026, 12, 27), date(2026, 12, 28), "Test") == {}           # noch nicht veröffentlicht
+assert m.HARD_FAILS == 0
+m.requests.get = echt
+
 print("Alle Prüfungen bestanden")
