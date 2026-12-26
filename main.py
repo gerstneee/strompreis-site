@@ -2816,7 +2816,10 @@ def render_site(analysed: list[dict], stats: dict, built: datetime) -> int:
                    for p in pages_for_sitemap)
     write(OUT_DIR / "sitemap.xml",
           f'<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">{urls}</urlset>')
-    write(OUT_DIR / "robots.txt", f"User-agent: *\nAllow: /\nSitemap: {SITE_URL}/sitemap.xml\n")
+    # Kurze Liste nur mit den dauerhaften Seiten: Google liest sitemap.xml seit 19.12.2026 nicht ein
+    write(OUT_DIR / "seiten.txt", "".join(f"{SITE_URL}/{'' if p == 'index.html' else p}\n"
+                                          for p in pages_for_sitemap if not p.startswith("tag/")))
+    write(OUT_DIR / "robots.txt", f"User-agent: *\nAllow: /\nSitemap: {SITE_URL}/sitemap.xml\nSitemap: {SITE_URL}/seiten.txt\n")
     (OUT_DIR / ".nojekyll").touch()
     # Alte Seiten aus früheren Versionen entfernen (sonst bleiben sie online und bei Google)
     keep = set(pages)
